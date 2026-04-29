@@ -1,8 +1,8 @@
-# Math-xel App Plan
+# mAth-xel App Plan
 
 ## Current Understanding
 
-Build Math-xel, a Cloudflare-friendly web app for elementary students to practice math facts. The name is a play on the creator's name, Axel, and the word math. Students enter a name, choose a grade level, difficulty, and math category, then answer 20 questions. Correct answers become puck shots in a skill-based hockey reward game. High scores are stored locally and shown by category and difficulty.
+Build mAth-xel, a Cloudflare-friendly web app for elementary students to practice math facts. The name is a play on the creator's name, Axel, and the word math. Students enter a name, choose a grade level, difficulty, and math category, then answer 20 questions. Correct answers become puck shots in a skill-based hockey reward game. High scores are stored locally and shown by category and difficulty.
 
 The app should be playful, classroom-game oriented, touch-friendly on iPad, blue/yellow dominant, installable as a PWA, and usable offline after first load.
 

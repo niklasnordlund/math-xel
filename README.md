@@ -1,6 +1,6 @@
-# Math-xel
+# mAth-xel
 
-Math-xel is a playful math facts practice app with a hockey reward game. The name is a play on Axel and math.
+mAth-xel is a playful math facts practice app with a hockey reward game. The name is a play on Axel and math.
 
 ## Local Development
 
@@ -26,4 +26,3 @@ Recommended Cloudflare Pages settings:
 - Root directory: repository root
 
 Later slices will add PWA install support and offline caching.
-

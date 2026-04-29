@@ -1,6 +1,29 @@
 :root {
-  color: #14213d;
-  background: #f7fbff;
+  --color-blue: #1267c5;
+  --color-blue-dark: #0a4c97;
+  --color-yellow: #ffd60a;
+  --color-yellow-soft: #fff2a6;
+  --color-ice: #eaf5ff;
+  --color-white: #ffffff;
+  --color-ink: #14213d;
+  --color-slate: #334155;
+  --color-muted: #5a6b85;
+  --content-max: 1120px;
+  --radius: 8px;
+  --touch-target: 56px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 40px;
+  --space-8: 48px;
+  --shadow-soft: 0 8px 18px rgba(20, 33, 61, 0.08);
+  --shadow-card: 0 16px 36px rgba(20, 33, 61, 0.1);
+  --shadow-strong: 0 16px 40px rgba(18, 103, 197, 0.18);
+  color: var(--color-ink);
+  background: var(--color-ice);
   font-family:
     Inter, ui-rounded, "SF Pro Rounded", "Segoe UI", system-ui, sans-serif;
   font-synthesis: none;
@@ -27,10 +50,17 @@ textarea {
 }
 
 button {
+  appearance: none;
   cursor: pointer;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin-top: 0;
 }
 
 #root {
   min-height: 100vh;
 }
-
