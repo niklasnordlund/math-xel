@@ -100,10 +100,11 @@ All persistent data stays in browser local storage.
 
 Suggested keys:
 
-1. `mathHockey.players`
-2. `mathHockey.settings`
-3. `mathHockey.highScores`
-4. `mathHockey.lastSelectedTeam`
+1. `mathXel.players`
+2. `mathXel.settings`
+3. `mathXel.highScores`
+4. `mathXel.lastSetup`
+5. `mathXel.lastSelectedTeam`
 
 Suggested high score record:
 

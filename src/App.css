@@ -179,9 +179,14 @@
   line-height: 1.5;
 }
 
-.preview-grid {
+.content-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.8fr);
+  gap: var(--space-4);
+}
+
+.setup-stack {
+  display: grid;
   gap: var(--space-4);
 }
 
@@ -210,6 +215,20 @@
   gap: var(--space-3);
 }
 
+.selector-grid {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.selector-grid--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.selector-grid--five,
+.selector-grid--categories {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
 .choice-card {
   min-height: 104px;
   padding: var(--space-4);
@@ -219,6 +238,7 @@
   border: 2px solid rgba(18, 103, 197, 0.2);
   border-radius: var(--radius);
   box-shadow: var(--shadow-soft);
+  touch-action: manipulation;
 }
 
 .choice-card span {
@@ -240,6 +260,10 @@
   color: var(--color-yellow-soft);
 }
 
+.choice-card--compact {
+  min-height: 88px;
+}
+
 .field {
   display: grid;
   gap: var(--space-2);
@@ -256,6 +280,11 @@
   background: var(--color-ice);
   border: 2px solid rgba(18, 103, 197, 0.3);
   border-radius: var(--radius);
+}
+
+.text-input[aria-invalid="true"] {
+  background: #fff4f4;
+  border-color: #d92d20;
 }
 
 .text-input:focus,
@@ -291,6 +320,108 @@
   border-color: var(--color-blue);
 }
 
+.button-row {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.button-row .button {
+  flex: 1 1 220px;
+}
+
+.form-error {
+  margin: calc(var(--space-2) * -1) 0 var(--space-4);
+  color: #b42318;
+  font-weight: 800;
+}
+
+.saved-list {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.saved-player {
+  min-height: var(--touch-target);
+  padding: 0 var(--space-4);
+  color: var(--color-blue-dark);
+  text-align: left;
+  background: var(--color-ice);
+  border: 2px solid rgba(18, 103, 197, 0.22);
+  border-radius: var(--radius);
+  font-weight: 900;
+}
+
+.empty-state {
+  margin-bottom: 0;
+  color: var(--color-slate);
+  line-height: 1.5;
+}
+
+.round-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: var(--space-5);
+  color: var(--color-ink);
+  background: linear-gradient(135deg, var(--color-yellow), #fff0a3);
+  border: 2px solid var(--color-blue);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-soft);
+}
+
+.round-bar p:last-child {
+  margin-bottom: 0;
+}
+
+.round-bar .button {
+  min-width: 220px;
+}
+
+.practice-preview {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.round-summary {
+  padding: var(--space-5);
+  color: var(--color-white);
+  background: var(--color-blue);
+  border: 3px solid var(--color-yellow);
+  border-radius: var(--radius);
+}
+
+.round-summary .panel-label {
+  color: var(--color-yellow-soft);
+}
+
+.round-summary h3 {
+  margin-bottom: var(--space-2);
+  font-size: 2rem;
+}
+
+.round-summary p:last-child {
+  margin-bottom: 0;
+}
+
+.question-grid {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(44px, 1fr));
+  gap: var(--space-2);
+}
+
+.question-slot {
+  display: grid;
+  min-height: 48px;
+  place-items: center;
+  color: var(--color-blue-dark);
+  background: var(--color-ice);
+  border: 2px solid rgba(18, 103, 197, 0.22);
+  border-radius: var(--radius);
+  font-weight: 900;
+}
+
 @media (max-width: 900px) {
   .app-workspace {
     grid-template-columns: 1fr;
@@ -302,6 +433,11 @@
 
   .screen-tab {
     text-align: center;
+  }
+
+  .selector-grid--five,
+  .selector-grid--categories {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -330,13 +466,24 @@
   }
 
   .screen-panel__header,
-  .preview-grid {
+  .content-grid {
     grid-template-columns: 1fr;
     flex-direction: column;
   }
 
-  .button--secondary {
+  .round-bar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .button--secondary,
+  .round-bar .button {
     width: 100%;
+    min-width: 0;
+  }
+
+  .question-grid {
+    grid-template-columns: repeat(5, minmax(44px, 1fr));
   }
 }
 
@@ -346,7 +493,10 @@
   }
 
   .screen-tabs,
-  .choice-grid {
+  .choice-grid,
+  .selector-grid--three,
+  .selector-grid--five,
+  .selector-grid--categories {
     grid-template-columns: 1fr;
   }
 }
