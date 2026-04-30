@@ -1,5 +1,19 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import "./App.css";
+import {
+  categories,
+  difficulties,
+  getCategoryLabel,
+  getDifficultyLabel,
+  gradeLevels,
+  ROUND_QUESTION_COUNT,
+} from "./domain/mathConfig";
+import { generateRoundQuestions } from "./domain/mathGenerator";
+import type {
+  ActiveRound,
+  GradeLevel,
+  RoundSetup,
+} from "./domain/mathTypes";
 
 type AppView =
   | "player"
@@ -9,27 +23,6 @@ type AppView =
   | "hockey"
   | "scores"
   | "settings";
-
-type Difficulty = "easy" | "medium" | "hard";
-type MathCategory =
-  | "addition"
-  | "subtraction"
-  | "multiplication"
-  | "division"
-  | "long-division";
-
-type RoundSetup = {
-  playerName: string;
-  gradeLevel: number;
-  difficulty: Difficulty;
-  category: MathCategory;
-};
-
-type ActiveRound = RoundSetup & {
-  id: string;
-  totalQuestions: 20;
-  startedAt: string;
-};
 
 const PLAYER_STORAGE_KEY = "mathXel.players";
 const SETUP_STORAGE_KEY = "mathXel.lastSetup";
@@ -54,22 +47,6 @@ const viewDescriptions: Record<AppView, string> = {
   settings: "Manage local app settings and reset scores.",
 };
 
-const gradeLevels = [1, 2, 3, 4, 5];
-
-const difficulties: Array<{ id: Difficulty; label: string }> = [
-  { id: "easy", label: "Easy" },
-  { id: "medium", label: "Medium" },
-  { id: "hard", label: "Hard" },
-];
-
-const categories: Array<{ id: MathCategory; label: string }> = [
-  { id: "addition", label: "Addition" },
-  { id: "subtraction", label: "Subtraction" },
-  { id: "multiplication", label: "Multiplication" },
-  { id: "division", label: "Division" },
-  { id: "long-division", label: "Long division" },
-];
-
 const defaultSetup: RoundSetup = {
   playerName: "",
   gradeLevel: 3,
@@ -88,14 +65,6 @@ function loadJson<T>(key: string, fallback: T): T {
 
 function saveJson<T>(key: string, value: T) {
   window.localStorage.setItem(key, JSON.stringify(value));
-}
-
-function getCategoryLabel(category: MathCategory) {
-  return categories.find((item) => item.id === category)?.label ?? category;
-}
-
-function getDifficultyLabel(difficulty: Difficulty) {
-  return difficulties.find((item) => item.id === difficulty)?.label ?? difficulty;
 }
 
 function App() {
@@ -161,7 +130,8 @@ function App() {
       ...setup,
       playerName,
       id: crypto.randomUUID(),
-      totalQuestions: 20,
+      questions: generateRoundQuestions({ ...setup, playerName }),
+      totalQuestions: ROUND_QUESTION_COUNT,
       startedAt: new Date().toISOString(),
     };
 
@@ -271,7 +241,9 @@ function App() {
                       setup.gradeLevel === gradeLevel ? "choice-card--active" : ""
                     }`}
                     key={gradeLevel}
-                    onClick={() => updateSetup("gradeLevel", gradeLevel)}
+                    onClick={() =>
+                      updateSetup("gradeLevel", gradeLevel as GradeLevel)
+                    }
                     type="button"
                   >
                     <span>Grade</span>
@@ -349,9 +321,10 @@ function App() {
               </p>
             </div>
             <div className="question-grid" aria-label="20 math fact slots">
-              {Array.from({ length: activeRound.totalQuestions }, (_, index) => (
-                <div className="question-slot" key={index}>
-                  {index + 1}
+              {activeRound.questions.map((question, index) => (
+                <div className="question-slot" key={question.id}>
+                  <span>{index + 1}</span>
+                  <strong>{question.prompt}</strong>
                 </div>
               ))}
             </div>
