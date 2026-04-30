@@ -384,6 +384,11 @@
   gap: var(--space-5);
 }
 
+.practice-flow {
+  display: grid;
+  gap: var(--space-5);
+}
+
 .round-summary {
   padding: var(--space-5);
   color: var(--color-white);
@@ -403,6 +408,23 @@
 
 .round-summary p:last-child {
   margin-bottom: 0;
+}
+
+.round-summary--compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.round-summary--compact h3 {
+  margin-bottom: 0;
+}
+
+.progress-strip {
+  display: grid;
+  grid-template-columns: repeat(20, minmax(24px, 1fr));
+  gap: var(--space-1);
 }
 
 .question-grid {
@@ -437,6 +459,159 @@
   white-space: nowrap;
 }
 
+.question-slot--current {
+  background: var(--color-yellow);
+  border-color: var(--color-blue);
+}
+
+.question-slot--correct {
+  color: #155724;
+  background: #dff7df;
+  border-color: #47a447;
+}
+
+.question-slot--incorrect {
+  color: #8a1f11;
+  background: #ffe3df;
+  border-color: #e15b4f;
+}
+
+.question-card {
+  display: grid;
+  gap: var(--space-5);
+  padding: clamp(var(--space-5), 4vw, var(--space-8));
+  background: linear-gradient(135deg, #fff8cf, #ffffff 70%);
+  border: 3px solid var(--color-yellow);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+}
+
+.math-prompt {
+  color: var(--color-ink);
+  font-size: clamp(3.8rem, 10vw, 7rem);
+  font-weight: 950;
+  line-height: 1;
+}
+
+.answer-field {
+  max-width: 360px;
+  margin-bottom: 0;
+}
+
+.answer-input {
+  min-height: 72px;
+  font-size: 2rem;
+  font-weight: 900;
+}
+
+.feedback-box {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border: 2px solid;
+  border-radius: var(--radius);
+  font-weight: 800;
+}
+
+.feedback-box strong {
+  font-size: 1.4rem;
+}
+
+.feedback-box--correct {
+  color: #155724;
+  background: #dff7df;
+  border-color: #47a447;
+}
+
+.feedback-box--incorrect {
+  color: #8a1f11;
+  background: #ffe3df;
+  border-color: #e15b4f;
+}
+
+.practice-actions {
+  display: flex;
+  max-width: 360px;
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.summary-card {
+  padding: var(--space-5);
+  background: var(--color-white);
+  border: 2px solid rgba(18, 103, 197, 0.18);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-soft);
+}
+
+.summary-card--hero {
+  color: var(--color-white);
+  background: var(--color-blue);
+  border-color: var(--color-yellow);
+}
+
+.summary-card--hero .panel-label {
+  color: var(--color-yellow-soft);
+}
+
+.summary-card h3 {
+  margin-bottom: var(--space-2);
+  color: inherit;
+  font-size: clamp(2.6rem, 6vw, 4.6rem);
+  line-height: 1;
+}
+
+.summary-card p:last-child {
+  margin-bottom: 0;
+}
+
+.question-review {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+}
+
+.review-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) minmax(90px, auto);
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 52px;
+  padding: var(--space-3);
+  color: #8a1f11;
+  background: #fff7f5;
+  border: 2px solid #ffd2cc;
+  border-radius: var(--radius);
+}
+
+.review-row--correct {
+  color: #155724;
+  background: #f0fff0;
+  border-color: #bde8bd;
+}
+
+.review-row span {
+  color: var(--color-muted);
+  font-weight: 900;
+}
+
+.review-row strong {
+  overflow: hidden;
+  color: var(--color-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-row em {
+  font-style: normal;
+  font-weight: 900;
+  text-align: right;
+}
+
 @media (max-width: 900px) {
   .app-workspace {
     grid-template-columns: 1fr;
@@ -453,6 +628,10 @@
   .selector-grid--five,
   .selector-grid--categories {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .summary-grid {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -499,6 +678,20 @@
 
   .question-grid {
     grid-template-columns: repeat(5, minmax(44px, 1fr));
+  }
+
+  .progress-strip {
+    grid-template-columns: repeat(10, minmax(24px, 1fr));
+  }
+
+  .round-summary--compact {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .practice-actions,
+  .answer-field {
+    max-width: none;
   }
 }
 

@@ -13,6 +13,7 @@ import type {
   ActiveRound,
   GradeLevel,
   RoundSetup,
+  StandardMathQuestion,
 } from "./domain/mathTypes";
 
 type AppView =
@@ -26,6 +27,19 @@ type AppView =
 
 const PLAYER_STORAGE_KEY = "mathXel.players";
 const SETUP_STORAGE_KEY = "mathXel.lastSetup";
+
+type AnswerRecord = {
+  questionId: string;
+  givenAnswer: number;
+  correctAnswer: number;
+  isCorrect: boolean;
+  answeredAt: string;
+};
+
+type AnswerFeedback = {
+  isCorrect: boolean;
+  correctAnswer: number;
+};
 
 const views: Array<{ id: AppView; label: string; eyebrow: string }> = [
   { id: "player", label: "Player", eyebrow: "Start" },
@@ -67,6 +81,20 @@ function saveJson<T>(key: string, value: T) {
   window.localStorage.setItem(key, JSON.stringify(value));
 }
 
+function formatElapsedTime(elapsedMs: number) {
+  const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+function isStandardQuestion(
+  question: ActiveRound["questions"][number],
+): question is StandardMathQuestion {
+  return question.category !== "long-division";
+}
+
 function App() {
   const [currentView, setCurrentView] = useState<AppView>("player");
   const [players, setPlayers] = useState<string[]>(() =>
@@ -76,6 +104,15 @@ function App() {
     loadJson<RoundSetup>(SETUP_STORAGE_KEY, defaultSetup),
   );
   const [activeRound, setActiveRound] = useState<ActiveRound | null>(null);
+  const [answerRecords, setAnswerRecords] = useState<AnswerRecord[]>([]);
+  const [answerInput, setAnswerInput] = useState("");
+  const [answerError, setAnswerError] = useState("");
+  const [answerFeedback, setAnswerFeedback] = useState<AnswerFeedback | null>(
+    null,
+  );
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+  const [roundFinishedAt, setRoundFinishedAt] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const [nameError, setNameError] = useState("");
 
   const currentStep = useMemo(
@@ -85,6 +122,12 @@ function App() {
 
   const trimmedName = setup.playerName.trim();
   const canStartRound = trimmedName.length > 0;
+  const correctCount = answerRecords.filter((record) => record.isCorrect).length;
+  const answeredCount = answerRecords.length;
+  const elapsedMs = activeRound
+    ? (roundFinishedAt ? Date.parse(roundFinishedAt) : now) -
+      Date.parse(activeRound.startedAt)
+    : 0;
 
   useEffect(() => {
     saveJson(SETUP_STORAGE_KEY, setup);
@@ -93,6 +136,15 @@ function App() {
   useEffect(() => {
     saveJson(PLAYER_STORAGE_KEY, players);
   }, [players]);
+
+  useEffect(() => {
+    if (!activeRound || currentView !== "practice" || roundFinishedAt) {
+      return;
+    }
+
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [activeRound, currentView, roundFinishedAt]);
 
   const updateSetup = <Key extends keyof RoundSetup>(
     key: Key,
@@ -138,7 +190,72 @@ function App() {
     setSetup((current) => ({ ...current, playerName }));
     saveJson(SETUP_STORAGE_KEY, { ...setup, playerName });
     setActiveRound(nextRound);
+    setAnswerRecords([]);
+    setAnswerInput("");
+    setAnswerError("");
+    setAnswerFeedback(null);
+    setCurrentQuestionIndex(0);
+    setRoundFinishedAt(null);
+    setNow(Date.now());
     setCurrentView("practice");
+  };
+
+  const submitAnswer = (event: FormEvent) => {
+    event.preventDefault();
+
+    if (!activeRound || answerFeedback) {
+      return;
+    }
+
+    const question = activeRound.questions[currentQuestionIndex];
+
+    if (!question || !isStandardQuestion(question)) {
+      return;
+    }
+
+    const numericAnswer = Number(answerInput.trim());
+    if (!answerInput.trim() || !Number.isInteger(numericAnswer)) {
+      setAnswerError("Enter a whole-number answer.");
+      return;
+    }
+
+    const isCorrect = numericAnswer === question.answer;
+    const nextRecord: AnswerRecord = {
+      questionId: question.id,
+      givenAnswer: numericAnswer,
+      correctAnswer: question.answer,
+      isCorrect,
+      answeredAt: new Date().toISOString(),
+    };
+
+    setAnswerRecords((current) => [...current, nextRecord]);
+    setAnswerFeedback({
+      isCorrect,
+      correctAnswer: question.answer,
+    });
+    setAnswerError("");
+
+    if (currentQuestionIndex === activeRound.questions.length - 1) {
+      setRoundFinishedAt(nextRecord.answeredAt);
+    }
+  };
+
+  const moveToNextQuestion = () => {
+    if (!activeRound) {
+      return;
+    }
+
+    const isLastQuestion = currentQuestionIndex === activeRound.questions.length - 1;
+
+    if (isLastQuestion) {
+      setCurrentView("summary");
+      return;
+    }
+
+    setCurrentQuestionIndex((index) => index + 1);
+    setAnswerInput("");
+    setAnswerError("");
+    setAnswerFeedback(null);
   };
 
   const renderContent = () => {
@@ -309,39 +426,217 @@ function App() {
           </form>
         );
       case "practice":
-        return activeRound ? (
-          <section className="practice-preview">
-            <div className="round-summary">
+        if (!activeRound) {
+          return (
+            <section className="panel panel--sunny">
+              <p className="panel-label">No round started</p>
+              <p className="empty-state">
+                Choose a player and setup to create a 20-question round.
+              </p>
+              <button
+                className="button button--primary"
+                onClick={() => setCurrentView("setup")}
+                type="button"
+              >
+                Choose setup
+              </button>
+            </section>
+          );
+        }
+
+        if (activeRound.category === "long-division") {
+          return (
+            <section className="panel panel--sunny">
+              <p className="panel-label">Long division</p>
+              <p className="empty-state">
+                Guided long division practice starts in slice 6. Choose addition,
+                subtraction, multiplication, or division for the slice 5 flow.
+              </p>
+              <button
+                className="button button--primary"
+                onClick={() => setCurrentView("setup")}
+                type="button"
+              >
+                Choose setup
+              </button>
+            </section>
+          );
+        }
+
+        const currentQuestion = activeRound.questions[currentQuestionIndex];
+
+        if (!currentQuestion || !isStandardQuestion(currentQuestion)) {
+          return null;
+        }
+
+        return (
+          <section className="practice-flow">
+            <div className="round-summary round-summary--compact">
               <p className="panel-label">Round in progress</p>
               <h3>{activeRound.playerName}</h3>
               <p>
                 Grade {activeRound.gradeLevel} ·{" "}
                 {getDifficultyLabel(activeRound.difficulty)} ·{" "}
-                {getCategoryLabel(activeRound.category)}
+                {getCategoryLabel(activeRound.category)} ·{" "}
+                {formatElapsedTime(elapsedMs)}
               </p>
             </div>
-            <div className="question-grid" aria-label="20 math fact slots">
-              {activeRound.questions.map((question, index) => (
-                <div className="question-slot" key={question.id}>
-                  <span>{index + 1}</span>
-                  <strong>{question.prompt}</strong>
+
+            <div className="progress-strip" aria-label="Round progress">
+              {activeRound.questions.map((question, index) => {
+                const record = answerRecords[index];
+                const statusClass = record
+                  ? record.isCorrect
+                    ? "question-slot--correct"
+                    : "question-slot--incorrect"
+                  : index === currentQuestionIndex
+                    ? "question-slot--current"
+                    : "";
+
+                return (
+                  <div
+                    className={`question-slot ${statusClass}`}
+                    key={question.id}
+                  >
+                    <span>{index + 1}</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <form className="question-card" onSubmit={submitAnswer}>
+              <div>
+                <p className="panel-label">
+                  Question {currentQuestionIndex + 1} of{" "}
+                  {activeRound.totalQuestions}
+                </p>
+                <div className="math-prompt">{currentQuestion.prompt}</div>
+              </div>
+
+              <label className="field answer-field">
+                <span>Your answer</span>
+                <input
+                  aria-describedby={answerError ? "answer-error" : undefined}
+                  aria-invalid={Boolean(answerError)}
+                  autoComplete="off"
+                  className="text-input answer-input"
+                  disabled={Boolean(answerFeedback)}
+                  inputMode="numeric"
+                  onChange={(event) => {
+                    setAnswerInput(event.target.value);
+                    setAnswerError("");
+                  }}
+                  pattern="[0-9]*"
+                  type="text"
+                  value={answerInput}
+                />
+              </label>
+
+              {answerError ? (
+                <p className="form-error" id="answer-error">
+                  {answerError}
+                </p>
+              ) : null}
+
+              {answerFeedback ? (
+                <div
+                  className={`feedback-box ${
+                    answerFeedback.isCorrect
+                      ? "feedback-box--correct"
+                      : "feedback-box--incorrect"
+                  }`}
+                  role="status"
+                >
+                  <strong>
+                    {answerFeedback.isCorrect ? "Correct!" : "Not quite."}
+                  </strong>
+                  {!answerFeedback.isCorrect ? (
+                    <span>The correct answer is {answerFeedback.correctAnswer}.</span>
+                  ) : null}
                 </div>
-              ))}
+              ) : null}
+
+              <div className="practice-actions">
+                {answerFeedback ? (
+                  <button
+                    className="button button--primary"
+                    onClick={moveToNextQuestion}
+                    type="button"
+                  >
+                    {answeredCount === activeRound.totalQuestions
+                      ? "See summary"
+                      : "Next question"}
+                  </button>
+                ) : (
+                  <button className="button button--primary" type="submit">
+                    Check answer
+                  </button>
+                )}
+              </div>
+            </form>
+          </section>
+        );
+      case "summary":
+        return activeRound && roundFinishedAt ? (
+          <section className="summary-grid">
+            <div className="summary-card summary-card--hero">
+              <p className="panel-label">Round complete</p>
+              <h3>
+                {correctCount} / {activeRound.totalQuestions}
+              </h3>
+              <p>Correct answers</p>
+            </div>
+            <div className="summary-card">
+              <p className="panel-label">Practice time</p>
+              <h3>{formatElapsedTime(elapsedMs)}</h3>
+              <p>No time limit, just your final time.</p>
+            </div>
+            <div className="summary-card">
+              <p className="panel-label">Puck shots earned</p>
+              <h3>{correctCount}</h3>
+              <p>Hockey reward gameplay arrives in slice 8.</p>
+            </div>
+            <div className="question-review">
+              {activeRound.questions.map((question, index) => {
+                const record = answerRecords[index];
+
+                return (
+                  <div
+                    className={`review-row ${
+                      record?.isCorrect ? "review-row--correct" : ""
+                    }`}
+                    key={question.id}
+                  >
+                    <span>{index + 1}</span>
+                    <strong>{question.prompt}</strong>
+                    <em>
+                      {record?.givenAnswer ?? "-"} / {question.answer}
+                    </em>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="button-row">
+              <button
+                className="button button--primary"
+                onClick={() => startRound()}
+                type="button"
+              >
+                Practice again
+              </button>
+              <button
+                className="button button--secondary"
+                onClick={() => setCurrentView("setup")}
+                type="button"
+              >
+                Change setup
+              </button>
             </div>
           </section>
         ) : (
           <section className="panel panel--sunny">
-            <p className="panel-label">No round started</p>
-            <p className="empty-state">
-              Choose a player and setup to create a 20-question round.
-            </p>
-            <button
-              className="button button--primary"
-              onClick={() => setCurrentView("setup")}
-              type="button"
-            >
-              Choose setup
-            </button>
+            <p className="panel-label">No completed round</p>
+            <p className="empty-state">Finish a practice round to see a summary.</p>
           </section>
         );
       case "scores":
