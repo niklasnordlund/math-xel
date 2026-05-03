@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   type FormEvent,
   type PointerEvent,
   useEffect,
@@ -15,6 +16,11 @@ import {
   gradeLevels,
   ROUND_QUESTION_COUNT,
 } from "./domain/mathConfig";
+import {
+  defaultHockeyTeamId,
+  getHockeyTeamTheme,
+  hockeyTeams,
+} from "./domain/hockeyTeams";
 import { generateRoundQuestions } from "./domain/mathGenerator";
 import type {
   ActiveRound,
@@ -38,6 +44,8 @@ type AppView =
 const PLAYER_STORAGE_KEY = "mathXel.players";
 const SETUP_STORAGE_KEY = "mathXel.lastSetup";
 const HIGH_SCORE_STORAGE_KEY = "mathXel.highScores";
+const TEAM_STORAGE_KEY = "mathXel.lastSelectedTeam";
+const SETTINGS_STORAGE_KEY = "mathXel.settings";
 
 type AnswerRecord = {
   questionId: string;
@@ -83,13 +91,19 @@ type HockeyState = {
   shotsTaken: number;
   goals: number;
   puck: RinkPoint;
-  puckStatus: "ready" | "dragging" | "moving";
+  puckStatus: "ready" | "dragging" | "moving" | "scored";
   shotHistory: Array<{
     shotNumber: number;
     wasGoal: boolean;
   }>;
   message: string;
 };
+
+type AppSettings = {
+  muted: boolean;
+};
+
+type SoundEffect = "correct" | "incorrect" | "shot" | "goal";
 
 const PUCK_START: RinkPoint = { x: 50, y: 84 };
 const GOAL_BOX = {
@@ -129,6 +143,10 @@ const defaultSetup: RoundSetup = {
   category: "addition",
 };
 
+const defaultSettings: AppSettings = {
+  muted: false,
+};
+
 function loadJson<T>(key: string, fallback: T): T {
   try {
     const item = window.localStorage.getItem(key);
@@ -140,6 +158,25 @@ function loadJson<T>(key: string, fallback: T): T {
 
 function saveJson<T>(key: string, value: T) {
   window.localStorage.setItem(key, JSON.stringify(value));
+}
+
+function loadStoredTeamId() {
+  const storedTeamId = loadJson<string>(TEAM_STORAGE_KEY, defaultHockeyTeamId);
+  return getHockeyTeamTheme(storedTeamId).id;
+}
+
+function getCurrentStreak(answerRecords: AnswerRecord[]) {
+  let streak = 0;
+
+  for (let index = answerRecords.length - 1; index >= 0; index -= 1) {
+    if (!answerRecords[index].isCorrect) {
+      break;
+    }
+
+    streak += 1;
+  }
+
+  return streak;
 }
 
 function formatElapsedTime(elapsedMs: number) {
@@ -249,6 +286,7 @@ function App() {
   const animationRef = useRef<number | null>(null);
   const dragStartRef = useRef<RinkPoint | null>(null);
   const dragPointerIdRef = useRef<number | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
   const [currentView, setCurrentView] = useState<AppView>("player");
   const [players, setPlayers] = useState<string[]>(() =>
     loadJson<string[]>(PLAYER_STORAGE_KEY, []),
@@ -259,6 +297,13 @@ function App() {
   const [highScores, setHighScores] = useState<HighScore[]>(() =>
     loadJson<HighScore[]>(HIGH_SCORE_STORAGE_KEY, []),
   );
+  const [settings, setSettings] = useState<AppSettings>(() =>
+    ({
+      ...defaultSettings,
+      ...loadJson<Partial<AppSettings>>(SETTINGS_STORAGE_KEY, defaultSettings),
+    }),
+  );
+  const [selectedTeamId, setSelectedTeamId] = useState(loadStoredTeamId);
   const [scoreFilter, setScoreFilter] = useState<ScoreFilter>(() => {
     const lastSetup = loadJson<RoundSetup>(SETUP_STORAGE_KEY, defaultSetup);
     return {
@@ -291,6 +336,9 @@ function App() {
     from: RinkPoint;
     to: RinkPoint;
   } | null>(null);
+  const [lastGoalShotNumber, setLastGoalShotNumber] = useState<number | null>(
+    null,
+  );
 
   const currentStep = useMemo(
     () => views.findIndex((view) => view.id === currentView) + 1,
@@ -301,6 +349,7 @@ function App() {
   const canStartRound = trimmedName.length > 0;
   const correctCount = answerRecords.filter((record) => record.isCorrect).length;
   const answeredCount = answerRecords.length;
+  const currentStreak = getCurrentStreak(answerRecords);
   const elapsedMs = activeRound
     ? (roundFinishedAt ? Date.parse(roundFinishedAt) : now) -
       Date.parse(activeRound.startedAt)
@@ -314,10 +363,24 @@ function App() {
     )
     .sort(compareScores)
     .slice(0, 10);
+  const selectedTeam = getHockeyTeamTheme(selectedTeamId);
+  const hockeyThemeStyle = {
+    "--team-primary": selectedTeam.primary,
+    "--team-secondary": selectedTeam.secondary,
+    "--team-accent": selectedTeam.accent,
+  } as CSSProperties;
 
   useEffect(() => {
     saveJson(SETUP_STORAGE_KEY, setup);
   }, [setup]);
+
+  useEffect(() => {
+    saveJson(SETTINGS_STORAGE_KEY, settings);
+  }, [settings]);
+
+  useEffect(() => {
+    saveJson(TEAM_STORAGE_KEY, selectedTeamId);
+  }, [selectedTeamId]);
 
   useEffect(() => {
     saveJson(PLAYER_STORAGE_KEY, players);
@@ -353,6 +416,7 @@ function App() {
       if (animationRef.current !== null) {
         window.cancelAnimationFrame(animationRef.current);
       }
+      audioContextRef.current?.close();
     };
   }, []);
 
@@ -423,6 +487,70 @@ function App() {
     setResetMessage("High scores were reset on this device.");
   };
 
+  const playTone = (
+    frequency: number,
+    startOffset: number,
+    duration: number,
+    type: OscillatorType,
+    volume: number,
+  ) => {
+    if (settings.muted || typeof AudioContext === "undefined") {
+      return;
+    }
+
+    const audioContext =
+      audioContextRef.current ?? new AudioContext({ latencyHint: "interactive" });
+    audioContextRef.current = audioContext;
+
+    if (audioContext.state === "suspended") {
+      void audioContext.resume();
+    }
+
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    const startTime = audioContext.currentTime + startOffset;
+    const endTime = startTime + duration;
+
+    oscillator.frequency.setValueAtTime(frequency, startTime);
+    oscillator.type = type;
+    gain.gain.setValueAtTime(0.001, startTime);
+    gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.018);
+    gain.gain.exponentialRampToValueAtTime(0.001, endTime);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start(startTime);
+    oscillator.stop(endTime + 0.02);
+  };
+
+  const playSound = (soundEffect: SoundEffect) => {
+    if (settings.muted) {
+      return;
+    }
+
+    if (soundEffect === "correct") {
+      playTone(523.25, 0, 0.08, "sine", 0.08);
+      playTone(659.25, 0.07, 0.08, "sine", 0.07);
+      playTone(783.99, 0.14, 0.1, "triangle", 0.07);
+      return;
+    }
+
+    if (soundEffect === "incorrect") {
+      playTone(220, 0, 0.11, "triangle", 0.07);
+      playTone(164.81, 0.1, 0.14, "sawtooth", 0.045);
+      return;
+    }
+
+    if (soundEffect === "shot") {
+      playTone(110, 0, 0.09, "square", 0.045);
+      playTone(82.41, 0.05, 0.12, "triangle", 0.035);
+      return;
+    }
+
+    playTone(392, 0, 0.09, "triangle", 0.07);
+    playTone(523.25, 0.07, 0.1, "sine", 0.07);
+    playTone(783.99, 0.15, 0.16, "triangle", 0.08);
+  };
+
   const startRound = (event?: FormEvent) => {
     event?.preventDefault();
 
@@ -463,6 +591,7 @@ function App() {
     setNow(Date.now());
     setHockeyState(null);
     setDragAim(null);
+    setLastGoalShotNumber(null);
     if (animationRef.current !== null) {
       window.cancelAnimationFrame(animationRef.current);
       animationRef.current = null;
@@ -503,6 +632,7 @@ function App() {
       isCorrect,
       correctAnswer: question.answer,
     });
+    playSound(isCorrect ? "correct" : "incorrect");
     setAnswerError("");
 
     if (currentQuestionIndex === activeRound.questions.length - 1) {
@@ -541,6 +671,7 @@ function App() {
       isCorrect,
       correctAnswer: step.answer,
     });
+    playSound(isCorrect ? "correct" : "incorrect");
     setAnswerError("");
 
     if (isLastStep) {
@@ -640,6 +771,11 @@ function App() {
     wasGoal: boolean,
     remainingAfterShot: number,
   ) => {
+    if (wasGoal) {
+      setLastGoalShotNumber(shotNumber);
+      playSound("goal");
+    }
+
     setHockeyState((current) => {
       if (!current) {
         return current;
@@ -736,7 +872,7 @@ function App() {
     if (
       !hockeyState ||
       hockeyState.shotsRemaining <= 0 ||
-      hockeyState.puckStatus === "moving"
+      hockeyState.puckStatus !== "ready"
     ) {
       return;
     }
@@ -834,6 +970,8 @@ function App() {
     const remainingAfterShot = Math.max(0, hockeyState.shotsRemaining - 1);
     const shotNumber = hockeyState.shotsTaken + 1;
 
+    setLastGoalShotNumber(null);
+    playSound("shot");
     setHockeyState((current) =>
       current
         ? {
@@ -1000,13 +1138,40 @@ function App() {
               </div>
             </section>
 
+            <section className="panel">
+              <p className="panel-label">Hockey team theme</p>
+              <div className="team-grid">
+                {hockeyTeams.map((team) => (
+                  <button
+                    className={`team-card ${
+                      selectedTeamId === team.id ? "team-card--active" : ""
+                    }`}
+                    key={team.id}
+                    onClick={() => setSelectedTeamId(team.id)}
+                    type="button"
+                  >
+                    <span className="team-card__swatches" aria-hidden="true">
+                      <span style={{ background: team.primary }} />
+                      <span style={{ background: team.secondary }} />
+                      <span style={{ background: team.accent }} />
+                    </span>
+                    <span className="team-card__name">
+                      <strong>{team.city}</strong>
+                      {team.name}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
             <section className="round-bar">
               <div>
                 <p className="panel-label">Ready round</p>
                 <p>
                   {trimmedName || "Player"} · Grade {setup.gradeLevel} ·{" "}
                   {getDifficultyLabel(setup.difficulty)} ·{" "}
-                  {getCategoryLabel(setup.category)} · 20 facts
+                  {getCategoryLabel(setup.category)} · {selectedTeam.city}{" "}
+                  {selectedTeam.name} · 20 facts
                 </p>
               </div>
               <button className="button button--primary" type="submit">
@@ -1055,6 +1220,9 @@ function App() {
                   {getCategoryLabel(activeRound.category)} ·{" "}
                   {formatElapsedTime(elapsedMs)}
                 </p>
+                {currentStreak > 1 ? (
+                  <p className="streak-pill">Streak {currentStreak}</p>
+                ) : null}
               </div>
 
               <div className="progress-strip" aria-label="Round progress">
@@ -1067,10 +1235,14 @@ function App() {
                     : index === currentQuestionIndex
                       ? "question-slot--current"
                       : "";
+                  const freshClass =
+                    record && index === answerRecords.length - 1
+                      ? "question-slot--fresh"
+                      : "";
 
                   return (
                     <div
-                      className={`question-slot ${statusClass}`}
+                      className={`question-slot ${statusClass} ${freshClass}`}
                       key={question.id}
                     >
                       <span>{index + 1}</span>
@@ -1163,7 +1335,7 @@ function App() {
                       answerFeedback.isCorrect
                         ? "feedback-box--correct"
                         : "feedback-box--incorrect"
-                    }`}
+                    } feedback-box--pop`}
                     role="status"
                   >
                     <strong>
@@ -1218,6 +1390,9 @@ function App() {
                 {getCategoryLabel(activeRound.category)} ·{" "}
                 {formatElapsedTime(elapsedMs)}
               </p>
+              {currentStreak > 1 ? (
+                <p className="streak-pill">Streak {currentStreak}</p>
+              ) : null}
             </div>
 
             <div className="progress-strip" aria-label="Round progress">
@@ -1230,10 +1405,14 @@ function App() {
                   : index === currentQuestionIndex
                     ? "question-slot--current"
                     : "";
+                const freshClass =
+                  record && index === answerRecords.length - 1
+                    ? "question-slot--fresh"
+                    : "";
 
                 return (
                   <div
-                    className={`question-slot ${statusClass}`}
+                    className={`question-slot ${statusClass} ${freshClass}`}
                     key={question.id}
                   >
                     <span>{index + 1}</span>
@@ -1282,7 +1461,7 @@ function App() {
                     answerFeedback.isCorrect
                       ? "feedback-box--correct"
                       : "feedback-box--incorrect"
-                  }`}
+                  } feedback-box--pop`}
                   role="status"
                 >
                   <strong>
@@ -1316,7 +1495,7 @@ function App() {
         );
       case "summary":
         return activeRound && roundFinishedAt ? (
-          <section className="summary-grid">
+          <section className="summary-grid summary-grid--enter">
             <div className="summary-card summary-card--hero">
               <p className="panel-label">Round complete</p>
               <h3>
@@ -1414,7 +1593,35 @@ function App() {
         }
 
         return (
-          <section className="hockey-screen">
+          <section className="hockey-screen" style={hockeyThemeStyle}>
+            <div className="hockey-theme-bar">
+              <div className="hockey-theme-bar__badge" aria-hidden="true">
+                <span style={{ background: selectedTeam.primary }} />
+                <span style={{ background: selectedTeam.secondary }} />
+                <span style={{ background: selectedTeam.accent }} />
+              </div>
+              <div>
+                <p className="panel-label">Team theme</p>
+                <h3>
+                  {selectedTeam.city} {selectedTeam.name}
+                </h3>
+              </div>
+              <label className="field hockey-team-field">
+                <span>Change team</span>
+                <select
+                  className="team-select"
+                  onChange={(event) => setSelectedTeamId(event.target.value)}
+                  value={selectedTeamId}
+                >
+                  {hockeyTeams.map((team) => (
+                    <option key={team.id} value={team.id}>
+                      {team.city} {team.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
             <div className="hockey-scoreboard" aria-label="Hockey reward score">
               <div>
                 <p className="panel-label">Shots remaining</p>
@@ -1430,13 +1637,25 @@ function App() {
               </div>
             </div>
 
-            <div className="hockey-rink" ref={rinkRef}>
+            <div
+              className={`hockey-rink ${
+                hockeyState.puckStatus === "moving" ? "hockey-rink--shot" : ""
+              }`}
+              ref={rinkRef}
+            >
               <div className="hockey-rink__zone hockey-rink__zone--top" />
               <div className="hockey-rink__line hockey-rink__line--blue hockey-rink__line--one" />
               <div className="hockey-rink__line hockey-rink__line--center" />
               <div className="hockey-rink__line hockey-rink__line--blue hockey-rink__line--two" />
               <div className="hockey-crease" />
-              <div className="hockey-goal" aria-hidden="true" />
+              <div
+                className={`hockey-goal ${
+                  lastGoalShotNumber === hockeyState.shotsTaken
+                    ? "hockey-goal--flash"
+                    : ""
+                }`}
+                aria-hidden="true"
+              />
               {dragAim ? (
                 <svg
                   aria-hidden="true"
@@ -1485,6 +1704,10 @@ function App() {
                         hockeyState.shotsRemaining > 0
                       ? "shot-dot--current"
                       : "";
+                  const freshClass =
+                    shot && index === hockeyState.shotHistory.length - 1
+                      ? "shot-dot--fresh"
+                      : "";
 
                   return (
                     <span
@@ -1495,7 +1718,7 @@ function App() {
                             : `Shot ${index + 1}: miss`
                           : `Shot ${index + 1}: not taken`
                       }
-                      className={`shot-dot ${statusClass}`}
+                      className={`shot-dot ${statusClass} ${freshClass}`}
                       key={index}
                       role="img"
                     />
@@ -1630,6 +1853,23 @@ function App() {
       case "settings":
         return (
           <section className="settings-screen">
+            <section className="panel">
+              <p className="panel-label">Sound</p>
+              <label className="settings-toggle">
+                <input
+                  checked={!settings.muted}
+                  onChange={(event) =>
+                    setSettings((current) => ({
+                      ...current,
+                      muted: !event.target.checked,
+                    }))
+                  }
+                  type="checkbox"
+                />
+                <span aria-hidden="true" />
+                <strong>{settings.muted ? "Muted" : "Sound on"}</strong>
+              </label>
+            </section>
             <section className="panel panel--sunny">
               <p className="panel-label">Local high scores</p>
               <h3>{highScores.length}</h3>

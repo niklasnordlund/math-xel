@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">mAth-xel app icon</title>
+  <rect width="512" height="512" rx="96" fill="#1267c5" />
+  <path d="M52 132h408v248H52z" fill="#eaf5ff" opacity="0.96" />
+  <path d="M52 251h408v10H52z" fill="#d64045" opacity="0.78" />
+  <circle cx="256" cy="256" r="54" fill="none" stroke="#d64045" stroke-width="12" opacity="0.72" />
+  <path d="M116 148h280v18H116zm0 198h280v18H116z" fill="#ffd60a" />
+  <circle cx="374" cy="256" r="56" fill="#14213d" />
+  <circle cx="374" cy="256" r="38" fill="#111827" />
+  <path d="M132 332 234 112h49l103 220h-58l-17-42h-108l-16 42h-55zm91-92h69l-35-88z" fill="#ffd60a" />
+  <path d="M118 394h276" stroke="#ffffff" stroke-width="20" stroke-linecap="round" opacity="0.9" />
+</svg>
