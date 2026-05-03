@@ -1,4 +1,11 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import {
+  type FormEvent,
+  type PointerEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import "./App.css";
 import {
   categories,
@@ -63,6 +70,37 @@ type ScoreFilter = {
   difficulty: Difficulty;
   category: MathCategory;
 };
+
+type RinkPoint = {
+  x: number;
+  y: number;
+};
+
+type HockeyState = {
+  roundId: string;
+  shotsEarned: number;
+  shotsRemaining: number;
+  shotsTaken: number;
+  goals: number;
+  puck: RinkPoint;
+  puckStatus: "ready" | "dragging" | "moving";
+  shotHistory: Array<{
+    shotNumber: number;
+    wasGoal: boolean;
+  }>;
+  message: string;
+};
+
+const PUCK_START: RinkPoint = { x: 50, y: 84 };
+const GOAL_BOX = {
+  left: 36,
+  right: 64,
+  top: 5,
+  bottom: 17,
+};
+const MIN_SHOT_DISTANCE = 4;
+const SHOT_POWER = 2.45;
+const SHOT_ANIMATION_MS = 720;
 
 const views: Array<{ id: AppView; label: string; eyebrow: string }> = [
   { id: "player", label: "Player", eyebrow: "Start" },
@@ -140,6 +178,60 @@ function addHighScore(existingScores: HighScore[], nextScore: HighScore) {
   return [...otherScores, ...[...bucketScores, nextScore].sort(compareScores).slice(0, 10)];
 }
 
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max);
+}
+
+function getDistance(first: RinkPoint, second: RinkPoint) {
+  return Math.hypot(first.x - second.x, first.y - second.y);
+}
+
+function easeOutCubic(value: number) {
+  return 1 - Math.pow(1 - value, 3);
+}
+
+function createHockeyState(roundId: string, shotsEarned: number): HockeyState {
+  return {
+    roundId,
+    shotsEarned,
+    shotsRemaining: shotsEarned,
+    shotsTaken: 0,
+    goals: 0,
+    puck: PUCK_START,
+    puckStatus: "ready",
+    shotHistory: [],
+    message:
+      shotsEarned > 0
+        ? "Ready for your first shot."
+        : "No puck shots earned this round.",
+  };
+}
+
+function pointIsInGoal(point: RinkPoint) {
+  return (
+    point.x >= GOAL_BOX.left &&
+    point.x <= GOAL_BOX.right &&
+    point.y >= GOAL_BOX.top &&
+    point.y <= GOAL_BOX.bottom
+  );
+}
+
+function pathHitsGoal(from: RinkPoint, to: RinkPoint) {
+  for (let step = 0; step <= 60; step += 1) {
+    const progress = step / 60;
+    const point = {
+      x: from.x + (to.x - from.x) * progress,
+      y: from.y + (to.y - from.y) * progress,
+    };
+
+    if (pointIsInGoal(point)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 function isStandardQuestion(
   question: ActiveRound["questions"][number],
 ): question is StandardMathQuestion {
@@ -153,6 +245,10 @@ function isLongDivisionQuestion(
 }
 
 function App() {
+  const rinkRef = useRef<HTMLDivElement | null>(null);
+  const animationRef = useRef<number | null>(null);
+  const dragStartRef = useRef<RinkPoint | null>(null);
+  const dragPointerIdRef = useRef<number | null>(null);
   const [currentView, setCurrentView] = useState<AppView>("player");
   const [players, setPlayers] = useState<string[]>(() =>
     loadJson<string[]>(PLAYER_STORAGE_KEY, []),
@@ -190,6 +286,11 @@ function App() {
   const [resetMessage, setResetMessage] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
   const [savedScoreRoundIds, setSavedScoreRoundIds] = useState<string[]>([]);
+  const [hockeyState, setHockeyState] = useState<HockeyState | null>(null);
+  const [dragAim, setDragAim] = useState<{
+    from: RinkPoint;
+    to: RinkPoint;
+  } | null>(null);
 
   const currentStep = useMemo(
     () => views.findIndex((view) => view.id === currentView) + 1,
@@ -234,6 +335,26 @@ function App() {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [activeRound, currentView, roundFinishedAt]);
+
+  useEffect(() => {
+    if (currentView !== "hockey" || !activeRound || !roundFinishedAt) {
+      return;
+    }
+
+    setHockeyState((current) =>
+      current?.roundId === activeRound.id
+        ? current
+        : createHockeyState(activeRound.id, correctCount),
+    );
+  }, [activeRound, correctCount, currentView, roundFinishedAt]);
+
+  useEffect(() => {
+    return () => {
+      if (animationRef.current !== null) {
+        window.cancelAnimationFrame(animationRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (
@@ -340,6 +461,12 @@ function App() {
     setLongDivisionStepResults([]);
     setRoundFinishedAt(null);
     setNow(Date.now());
+    setHockeyState(null);
+    setDragAim(null);
+    if (animationRef.current !== null) {
+      window.cancelAnimationFrame(animationRef.current);
+      animationRef.current = null;
+    }
     setCurrentView("practice");
   };
 
@@ -477,6 +604,248 @@ function App() {
     setAnswerInput("");
     setAnswerError("");
     setAnswerFeedback(null);
+  };
+
+  const goToHockey = () => {
+    if (!activeRound || !roundFinishedAt) {
+      setCurrentView("hockey");
+      return;
+    }
+
+    setHockeyState((current) =>
+      current?.roundId === activeRound.id
+        ? current
+        : createHockeyState(activeRound.id, correctCount),
+    );
+    setCurrentView("hockey");
+  };
+
+  const getRinkPoint = (event: PointerEvent<HTMLElement>): RinkPoint | null => {
+    const rink = rinkRef.current;
+
+    if (!rink) {
+      return null;
+    }
+
+    const rect = rink.getBoundingClientRect();
+
+    return {
+      x: clamp(((event.clientX - rect.left) / rect.width) * 100, 6, 94),
+      y: clamp(((event.clientY - rect.top) / rect.height) * 100, 6, 92),
+    };
+  };
+
+  const finishShotAnimation = (
+    shotNumber: number,
+    wasGoal: boolean,
+    remainingAfterShot: number,
+  ) => {
+    setHockeyState((current) => {
+      if (!current) {
+        return current;
+      }
+
+      const nextGoals = current.goals + (wasGoal ? 1 : 0);
+      const message = wasGoal
+        ? remainingAfterShot > 0
+          ? `Goal! ${remainingAfterShot} ${
+              remainingAfterShot === 1 ? "shot" : "shots"
+            } left.`
+          : "Goal! That was your last shot."
+        : remainingAfterShot > 0
+          ? `Missed wide. ${remainingAfterShot} ${
+              remainingAfterShot === 1 ? "shot" : "shots"
+            } left.`
+          : "No shots left this round.";
+
+      return {
+        ...current,
+        goals: nextGoals,
+        puck: PUCK_START,
+        puckStatus: "ready",
+        shotHistory: [
+          ...current.shotHistory,
+          {
+            shotNumber,
+            wasGoal,
+          },
+        ],
+        message,
+      };
+    });
+  };
+
+  const animateShot = (
+    from: RinkPoint,
+    to: RinkPoint,
+    wasGoal: boolean,
+    remainingAfterShot: number,
+    shotNumber: number,
+  ) => {
+    const startedAt = performance.now();
+
+    const tick = (timestamp: number) => {
+      const progress = clamp(
+        (timestamp - startedAt) / SHOT_ANIMATION_MS,
+        0,
+        1,
+      );
+      const easedProgress = easeOutCubic(progress);
+      const puck = {
+        x: from.x + (to.x - from.x) * easedProgress,
+        y: from.y + (to.y - from.y) * easedProgress,
+      };
+
+      setHockeyState((current) =>
+        current
+          ? {
+              ...current,
+              puck,
+            }
+          : current,
+      );
+
+      if (progress < 1) {
+        animationRef.current = window.requestAnimationFrame(tick);
+        return;
+      }
+
+      animationRef.current = null;
+      finishShotAnimation(shotNumber, wasGoal, remainingAfterShot);
+    };
+
+    animationRef.current = window.requestAnimationFrame(tick);
+  };
+
+  const cancelDrag = () => {
+    dragStartRef.current = null;
+    dragPointerIdRef.current = null;
+    setDragAim(null);
+    setHockeyState((current) =>
+      current
+        ? {
+            ...current,
+            puck: PUCK_START,
+            puckStatus: "ready",
+          }
+        : current,
+    );
+  };
+
+  const handlePuckPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
+    if (
+      !hockeyState ||
+      hockeyState.shotsRemaining <= 0 ||
+      hockeyState.puckStatus === "moving"
+    ) {
+      return;
+    }
+
+    const point = getRinkPoint(event);
+
+    if (!point) {
+      return;
+    }
+
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragPointerIdRef.current = event.pointerId;
+    dragStartRef.current = hockeyState.puck;
+    setDragAim({ from: hockeyState.puck, to: point });
+    setHockeyState((current) =>
+      current
+        ? {
+            ...current,
+            puck: point,
+            puckStatus: "dragging",
+            message: "Line up the shot.",
+          }
+        : current,
+    );
+  };
+
+  const handlePuckPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
+    if (
+      !hockeyState ||
+      hockeyState.puckStatus !== "dragging" ||
+      dragPointerIdRef.current !== event.pointerId ||
+      !dragStartRef.current
+    ) {
+      return;
+    }
+
+    const point = getRinkPoint(event);
+
+    if (!point) {
+      return;
+    }
+
+    setDragAim({ from: dragStartRef.current, to: point });
+    setHockeyState((current) =>
+      current
+        ? {
+            ...current,
+            puck: point,
+          }
+        : current,
+    );
+  };
+
+  const handlePuckPointerUp = (event: PointerEvent<HTMLButtonElement>) => {
+    if (
+      !hockeyState ||
+      hockeyState.puckStatus !== "dragging" ||
+      dragPointerIdRef.current !== event.pointerId ||
+      !dragStartRef.current
+    ) {
+      return;
+    }
+
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+
+    const shotStart = dragStartRef.current;
+    const releasePoint = getRinkPoint(event) ?? hockeyState.puck;
+    const shotDistance = getDistance(shotStart, releasePoint);
+
+    dragStartRef.current = null;
+    dragPointerIdRef.current = null;
+    setDragAim(null);
+
+    if (shotDistance < MIN_SHOT_DISTANCE) {
+      setHockeyState((current) =>
+        current
+          ? {
+              ...current,
+              puck: PUCK_START,
+              puckStatus: "ready",
+              message: "Ready for a stronger shot.",
+            }
+          : current,
+      );
+      return;
+    }
+
+    const target = {
+      x: clamp(shotStart.x + (releasePoint.x - shotStart.x) * SHOT_POWER, 4, 96),
+      y: clamp(shotStart.y + (releasePoint.y - shotStart.y) * SHOT_POWER, 4, 92),
+    };
+    const wasGoal = pathHitsGoal(releasePoint, target);
+    const remainingAfterShot = Math.max(0, hockeyState.shotsRemaining - 1);
+    const shotNumber = hockeyState.shotsTaken + 1;
+
+    setHockeyState((current) =>
+      current
+        ? {
+            ...current,
+            shotsRemaining: remainingAfterShot,
+            shotsTaken: shotNumber,
+            puckStatus: "moving",
+            message: "Shot away.",
+          }
+        : current,
+    );
+    animateShot(releasePoint, target, wasGoal, remainingAfterShot, shotNumber);
   };
 
   const renderContent = () => {
@@ -963,7 +1332,7 @@ function App() {
             <div className="summary-card">
               <p className="panel-label">Puck shots earned</p>
               <h3>{correctCount}</h3>
-              <p>Hockey reward gameplay arrives in slice 8.</p>
+              <p>One shot for every correct answer.</p>
             </div>
             <div className="question-review">
               {activeRound.questions.map((question, index) => {
@@ -995,6 +1364,14 @@ function App() {
               </button>
               <button
                 className="button button--secondary"
+                disabled={correctCount === 0}
+                onClick={goToHockey}
+                type="button"
+              >
+                Shoot pucks
+              </button>
+              <button
+                className="button button--secondary"
                 onClick={() => setCurrentView("setup")}
                 type="button"
               >
@@ -1006,6 +1383,146 @@ function App() {
           <section className="panel panel--sunny">
             <p className="panel-label">No completed round</p>
             <p className="empty-state">Finish a practice round to see a summary.</p>
+          </section>
+        );
+      case "hockey":
+        if (!activeRound || !roundFinishedAt) {
+          return (
+            <section className="panel panel--sunny">
+              <p className="panel-label">No completed round</p>
+              <p className="empty-state">
+                Finish a practice round to earn puck shots.
+              </p>
+              <button
+                className="button button--primary"
+                onClick={() => setCurrentView("setup")}
+                type="button"
+              >
+                Choose setup
+              </button>
+            </section>
+          );
+        }
+
+        if (!hockeyState || hockeyState.roundId !== activeRound.id) {
+          return (
+            <section className="panel panel--sunny">
+              <p className="panel-label">Preparing rink</p>
+              <p className="empty-state">Loading your puck shots.</p>
+            </section>
+          );
+        }
+
+        return (
+          <section className="hockey-screen">
+            <div className="hockey-scoreboard" aria-label="Hockey reward score">
+              <div>
+                <p className="panel-label">Shots remaining</p>
+                <strong>{hockeyState.shotsRemaining}</strong>
+              </div>
+              <div>
+                <p className="panel-label">Goals</p>
+                <strong>{hockeyState.goals}</strong>
+              </div>
+              <div>
+                <p className="panel-label">Shots earned</p>
+                <strong>{hockeyState.shotsEarned}</strong>
+              </div>
+            </div>
+
+            <div className="hockey-rink" ref={rinkRef}>
+              <div className="hockey-rink__zone hockey-rink__zone--top" />
+              <div className="hockey-rink__line hockey-rink__line--blue hockey-rink__line--one" />
+              <div className="hockey-rink__line hockey-rink__line--center" />
+              <div className="hockey-rink__line hockey-rink__line--blue hockey-rink__line--two" />
+              <div className="hockey-crease" />
+              <div className="hockey-goal" aria-hidden="true" />
+              {dragAim ? (
+                <svg
+                  aria-hidden="true"
+                  className="shot-aim"
+                  viewBox="0 0 100 100"
+                >
+                  <line
+                    x1={dragAim.from.x}
+                    y1={dragAim.from.y}
+                    x2={dragAim.to.x}
+                    y2={dragAim.to.y}
+                  />
+                </svg>
+              ) : null}
+              <button
+                aria-label="Hockey puck"
+                className={`hockey-puck hockey-puck--${hockeyState.puckStatus}`}
+                disabled={
+                  hockeyState.shotsRemaining === 0 ||
+                  hockeyState.puckStatus === "moving"
+                }
+                onPointerCancel={cancelDrag}
+                onPointerDown={handlePuckPointerDown}
+                onPointerMove={handlePuckPointerMove}
+                onPointerUp={handlePuckPointerUp}
+                style={{
+                  left: `${hockeyState.puck.x}%`,
+                  top: `${hockeyState.puck.y}%`,
+                }}
+                type="button"
+              />
+            </div>
+
+            <div className="hockey-footer">
+              <p className="hockey-status" role="status">
+                {hockeyState.message}
+              </p>
+              <div className="shot-history" aria-label="Shot results">
+                {Array.from({ length: hockeyState.shotsEarned }, (_, index) => {
+                  const shot = hockeyState.shotHistory[index];
+                  const statusClass = shot
+                    ? shot.wasGoal
+                      ? "shot-dot--goal"
+                      : "shot-dot--miss"
+                    : index === hockeyState.shotsTaken &&
+                        hockeyState.shotsRemaining > 0
+                      ? "shot-dot--current"
+                      : "";
+
+                  return (
+                    <span
+                      aria-label={
+                        shot
+                          ? shot.wasGoal
+                            ? `Shot ${index + 1}: goal`
+                            : `Shot ${index + 1}: miss`
+                          : `Shot ${index + 1}: not taken`
+                      }
+                      className={`shot-dot ${statusClass}`}
+                      key={index}
+                      role="img"
+                    />
+                  );
+                })}
+              </div>
+            </div>
+
+            {hockeyState.shotsRemaining === 0 &&
+            hockeyState.puckStatus !== "moving" ? (
+              <div className="button-row">
+                <button
+                  className="button button--primary"
+                  onClick={() => startRound()}
+                  type="button"
+                >
+                  Practice again
+                </button>
+                <button
+                  className="button button--secondary"
+                  onClick={() => setCurrentView("scores")}
+                  type="button"
+                >
+                  View scores
+                </button>
+              </div>
+            ) : null}
           </section>
         );
       case "scores":

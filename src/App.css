@@ -713,6 +713,232 @@
   text-align: right;
 }
 
+.hockey-screen {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.hockey-scoreboard {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.hockey-scoreboard > div {
+  min-height: 112px;
+  padding: var(--space-4);
+  color: var(--color-white);
+  background: var(--color-blue);
+  border: 3px solid var(--color-yellow);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-soft);
+}
+
+.hockey-scoreboard > div:nth-child(2) {
+  color: var(--color-ink);
+  background: var(--color-yellow);
+  border-color: var(--color-blue);
+}
+
+.hockey-scoreboard > div:nth-child(2) .panel-label {
+  color: var(--color-blue-dark);
+}
+
+.hockey-scoreboard .panel-label {
+  color: var(--color-yellow-soft);
+}
+
+.hockey-scoreboard strong {
+  display: block;
+  font-size: clamp(2.4rem, 6vw, 4.2rem);
+  line-height: 1;
+}
+
+.hockey-rink {
+  position: relative;
+  min-height: clamp(420px, 62vw, 620px);
+  overflow: hidden;
+  background:
+    linear-gradient(
+      90deg,
+      transparent 49.5%,
+      rgba(18, 103, 197, 0.2) 49.5%,
+      rgba(18, 103, 197, 0.2) 50.5%,
+      transparent 50.5%
+    ),
+    radial-gradient(
+      circle at 50% 50%,
+      transparent 0 8%,
+      rgba(214, 64, 69, 0.55) 8% 9%,
+      transparent 9%
+    ),
+    linear-gradient(180deg, #f8fdff 0%, #dff1ff 58%, #f8fdff 100%);
+  border: 4px solid var(--color-blue);
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 0 10px rgba(255, 255, 255, 0.62);
+  touch-action: none;
+}
+
+.hockey-rink__zone {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 22%;
+  background: rgba(18, 103, 197, 0.06);
+}
+
+.hockey-rink__line {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+
+.hockey-rink__line--blue {
+  height: 10px;
+  background: rgba(18, 103, 197, 0.65);
+}
+
+.hockey-rink__line--one {
+  top: 31%;
+}
+
+.hockey-rink__line--two {
+  top: 69%;
+}
+
+.hockey-rink__line--center {
+  top: 50%;
+  height: 8px;
+  background: rgba(214, 64, 69, 0.72);
+}
+
+.hockey-goal {
+  position: absolute;
+  top: 3.5%;
+  left: 50%;
+  width: 30%;
+  height: 14%;
+  transform: translateX(-50%);
+  background:
+    linear-gradient(90deg, rgba(214, 64, 69, 0.32) 2px, transparent 2px) 0 0 /
+      18px 18px,
+    linear-gradient(180deg, rgba(214, 64, 69, 0.32) 2px, transparent 2px) 0 0 /
+      18px 18px,
+    rgba(255, 255, 255, 0.8);
+  border: 8px solid #d64045;
+  border-bottom-width: 4px;
+  border-radius: 0 0 24px 24px;
+  box-shadow: 0 14px 28px rgba(20, 33, 61, 0.12);
+}
+
+.hockey-crease {
+  position: absolute;
+  top: 10%;
+  left: 50%;
+  width: 44%;
+  height: 24%;
+  transform: translateX(-50%);
+  background: rgba(47, 168, 255, 0.14);
+  border: 4px solid rgba(18, 103, 197, 0.35);
+  border-top: 0;
+  border-radius: 0 0 999px 999px;
+}
+
+.shot-aim {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.shot-aim line {
+  stroke: var(--color-ink);
+  stroke-dasharray: 5 6;
+  stroke-linecap: round;
+  stroke-width: 1.1;
+}
+
+.hockey-puck {
+  position: absolute;
+  z-index: 2;
+  width: clamp(48px, 8vw, 72px);
+  height: clamp(48px, 8vw, 72px);
+  padding: 0;
+  transform: translate(-50%, -50%);
+  background:
+    radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.18), transparent 24%),
+    #111827;
+  border: 5px solid #020617;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 -8px 0 rgba(0, 0, 0, 0.28),
+    0 14px 22px rgba(20, 33, 61, 0.25);
+  touch-action: none;
+}
+
+.hockey-puck:focus-visible {
+  outline: 4px solid rgba(255, 214, 10, 0.8);
+  outline-offset: 4px;
+}
+
+.hockey-puck--dragging {
+  box-shadow:
+    inset 0 -8px 0 rgba(0, 0, 0, 0.28),
+    0 18px 28px rgba(20, 33, 61, 0.32);
+}
+
+.hockey-puck--moving {
+  pointer-events: none;
+}
+
+.hockey-puck:disabled {
+  cursor: default;
+  opacity: 0.62;
+}
+
+.hockey-footer {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.hockey-status {
+  margin-bottom: 0;
+  color: var(--color-blue-dark);
+  font-size: 1.2rem;
+  font-weight: 900;
+}
+
+.shot-history {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.shot-dot {
+  display: block;
+  width: 24px;
+  height: 24px;
+  background: var(--color-ice);
+  border: 3px solid rgba(18, 103, 197, 0.28);
+  border-radius: 50%;
+}
+
+.shot-dot--current {
+  background: var(--color-yellow);
+  border-color: var(--color-blue);
+}
+
+.shot-dot--goal {
+  background: #dff7df;
+  border-color: #47a447;
+}
+
+.shot-dot--miss {
+  background: #ffe3df;
+  border-color: #e15b4f;
+}
+
 .scores-screen {
   display: grid;
   gap: var(--space-5);
@@ -877,6 +1103,10 @@
   }
 
   .summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hockey-scoreboard {
     grid-template-columns: 1fr;
   }
 
